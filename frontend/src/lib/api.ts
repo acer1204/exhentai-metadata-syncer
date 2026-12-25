@@ -65,6 +65,7 @@ export function errorText(e: any): string {
 }
 
 export const Api = {
+  version: () => api.get<{ name: string; version: string }>("/version").then(r => r.data),
   sources: () => api.get<SourceStatus[]>("/sources").then(r => r.data),
   checkSource: (name: string) =>
     api.get<{ ok: boolean; message: string }>(`/sources/${name}/check`).then(r => r.data),
