@@ -112,6 +112,7 @@ ExHentai 未登入時不會顯示任何內容（轉址到論壇或回傳空白�
 | Method | Path | 說明 |
 |---|---|---|
 | GET | `/api/health` | 健康檢查 |
+| GET | `/api/version` | 目前執行的版本 |
 | GET | `/api/sources` | 來源清單與狀態 |
 | GET | `/api/sources/{name}/check` | 實際連線測試（確認已儲存的 cookie 是否仍有效） |
 | POST | `/api/sources/exhentai/check` | 用尚未儲存的 cookie 測試登入，不寫入設定 |
@@ -182,6 +183,16 @@ list_sources / preview_search / metadata_search / metadata_by_id / get_settings 
 
 - **內建（固定）**：涉及未成年角色的標籤，無法以設定關閉，清單見設定頁或 `GET /api/settings` 的 `locked_excluded_tags`
 - **自訂**：在設定頁或 `EXTRA_EXCLUDED_TAGS` 加入其他不想看到的標籤。`guro` 會比對所有類別，`female:netorare` 只比對該類別
+
+## 版本
+
+版本號格式為 `v主版.次版.修訂`，次版與修訂固定兩位數，從 `v1.00.00` 開始：
+
+- **主版**：不相容的變更（例如 API 欄位改名或移除）
+- **次版**：新功能，例如 `v1.01.00`
+- **修訂**：錯誤或安全性修正，例如 `v1.00.01`
+
+執行中的版本可在設定頁標題旁或 `GET /api/version` 查看。版本號只定義在 `backend/app/__init__.py`，發版時改這裡並建立同名的 git tag。
 
 ## 授權
 
