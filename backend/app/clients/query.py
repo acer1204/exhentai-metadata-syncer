@@ -72,4 +72,6 @@ def rounds(q: str) -> List[List[str]]:
     text, quals = split(q)
     core = strip_notes(text)
     forms = [text] + [f for f in (core, _squash(_SYMBOLS_RE.sub(" ", core or text))) if f]
+    # 站方逐字比對連空格都算：「姪 続」查不到「姪続」，補一輪去空格
+    forms += [f.replace(" ", "") for f in (text, core) if " " in f]
     return [[" ".join([v, *quals]).strip() for v in _scripts(f)] for f in dict.fromkeys(forms)]

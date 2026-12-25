@@ -58,6 +58,5 @@ def current() -> dict:
         "enabled_sources": enabled_names(),
         "exhentai_cookie_set": bool(settings.ipb_member_id and settings.ipb_pass_hash),
         "fuzz_threshold": settings.fuzz_threshold,
-        "locked_excluded_tags": sorted(eh.EXCLUDED_TAGS),
         "extra_excluded_tags": eh.extra_excluded_tags(),
     }

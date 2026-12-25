@@ -181,8 +181,7 @@ list_sources / preview_search / metadata_search / metadata_by_id / get_settings 
 
 帶有排除標籤的 gallery 不會出現在任何結果中，直接用 id 查詢則回 `403`。`/api/metadata` 會在 `infobox.excluded_in_search` 註明該次搜尋隱藏了幾筆。
 
-- **內建（固定）**：涉及未成年角色的標籤，無法以設定關閉，清單見設定頁或 `GET /api/settings` 的 `locked_excluded_tags`
-- **自訂**：在設定頁或 `EXTRA_EXCLUDED_TAGS` 加入其他不想看到的標籤。`guro` 會比對所有類別，`female:netorare` 只比對該類別
+- **自訂**：在設定頁或 `EXTRA_EXCLUDED_TAGS` 加入不想看到的標籤。`guro` 會比對所有類別，`female:netorare` 只比對該類別；沒有設定時不排除任何標籤
 
 ## 版本
 

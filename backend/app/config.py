@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     # 僅供 client 參考，不強制過濾（與 comic / show 版一致）
     fuzz_threshold: int = 75
 
-    # 使用者自訂的排除標籤（逗號分隔），附加在內建的固定規則之上
+    # 使用者自訂的排除標籤（逗號分隔）；空字串代表不排除任何標籤
     extra_excluded_tags: str = ""
 
     # 對同一站台連續請求的最小間隔秒數；E-Hentai 對過快的請求會封鎖 IP

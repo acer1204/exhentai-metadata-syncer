@@ -20,7 +20,6 @@ class SettingsOut(BaseModel):
     enabled_sources: List[str]
     exhentai_cookie_set: bool    # cookie never returned; just a presence flag
     fuzz_threshold: int
-    locked_excluded_tags: List[str]   # 內建排除標籤，唯讀
     extra_excluded_tags: List[str]    # 使用者自訂的排除標籤
 
 
@@ -46,8 +45,7 @@ def update_settings(body: SettingsIn):
         updates["enabled_sources"] = ",".join(updates["enabled_sources"])
     if "extra_excluded_tags" in updates:
         tags = (" ".join(t.lower().replace(",", " ").split()) for t in updates["extra_excluded_tags"])
-        updates["extra_excluded_tags"] = ",".join(
-            dict.fromkeys(t for t in tags if t and t not in eh.EXCLUDED_TAGS))
+        updates["extra_excluded_tags"] = ",".join(dict.fromkeys(t for t in tags if t))
     if "exhentai_cookie" in updates:
         raw = updates.pop("exhentai_cookie").strip()
         updates.update(parse_cookie(raw) if raw else {k: "" for k in COOKIE_KEYS})

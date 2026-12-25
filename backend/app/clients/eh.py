@@ -21,11 +21,6 @@ UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
 GDATA_MAX = 25  # 官方 API 單次上限
 CACHE_TTL = 1800
 
-# 涉及未成年角色的 gallery 一律不回傳；固定規則，不提供設定關閉
-EXCLUDED_TAGS = {"lolicon", "low lolicon", "oppai loli",
-                 "shotacon", "low shotacon", "toddlercon",
-                 "kodomo doushi", "kodomo only"}
-
 _GALLERY_RE = re.compile(r"https://e[x-]hentai\.org/g/(\d+)/([0-9a-f]{10})")
 _NO_HITS_RE = re.compile(r"No hits found|No unfiltered results", re.I)
 
@@ -41,7 +36,7 @@ class AuthError(EHError):
 
 
 class ExcludedError(EHError):
-    """gallery 帶有內建或使用者自訂的排除標籤。"""
+    """gallery 帶有使用者自訂的排除標籤。"""
 
 
 _cache: Dict[str, Dict[str, Any]] = {}
@@ -169,7 +164,7 @@ def is_excluded(g: dict) -> bool:
     extra = set(extra_excluded_tags())
     for tag in g.get("tags") or []:
         name = tag.split(":", 1)[-1]
-        if name in EXCLUDED_TAGS or name in extra or tag in extra:
+        if name in extra or tag in extra:
             return True
     return False
 

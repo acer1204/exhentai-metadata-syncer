@@ -46,7 +46,6 @@ export interface SettingsOut {
   enabled_sources: string[];
   exhentai_cookie_set: boolean;
   fuzz_threshold: number;
-  locked_excluded_tags: string[];
   extra_excluded_tags: string[];
 }
 
