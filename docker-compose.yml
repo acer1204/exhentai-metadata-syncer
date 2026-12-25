@@ -1,0 +1,19 @@
+name: exhentai-metadata-syncer
+
+services:
+  syncer:
+    build: .
+    image: exhentai-metadata-syncer:latest
+    container_name: exhentai-metadata-syncer
+    restart: unless-stopped
+    ports:
+      - "7713:7713"
+    volumes:
+      - ./data:/app/data       # persists runtime settings written via /api/settings
+    # 初始設定來自 .env（範本見 .env.example）；沒有 .env 時使用內建預設值。
+    # 網頁設定頁儲存的值會覆蓋它，重啟後仍保留。
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      TZ: Asia/Taipei

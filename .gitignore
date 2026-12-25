@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Node / frontend build
+node_modules/
+dist/
+build/
+.vite/
+*.tsbuildinfo
+
+# Runtime data (settings.json holds the user's login cookie)
+data/
+*.db
+*.sqlite
+
+# Local env overrides
+.env
+.env.local
+
+# Editor / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
