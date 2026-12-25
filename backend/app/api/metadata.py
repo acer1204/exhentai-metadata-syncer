@@ -5,7 +5,7 @@ Response shape（與 comic / show / jav-metadata-syncer 一致）:
 
 A source with zero hits still contributes one empty entry so the client knows
 the source was tried. 來源失敗時（例如 cookie 過期）空 entry 的
-`infobox.error` 會帶原因。
+`infobox.error` 會帶原因；還有下一頁時 `infobox.has_more` 為 true。
 """
 import asyncio
 
@@ -19,10 +19,11 @@ router = APIRouter(prefix="/api/metadata", tags=["metadata"])
 
 @router.get("", operation_id="metadata_search")
 async def metadata(q: str, source: str = "all",
-                   limit: int = Query(3, ge=1, le=50, description="每個來源最多幾筆")):
+                   limit: int = Query(3, ge=1, le=100, description="每個來源最多幾筆"),
+                   page: int = Query(1, ge=1, le=40, description="站方搜尋結果的第幾頁（每頁 25 筆）")):
     async def _one(mod):
         try:
-            return await mod.details(q, limit)
+            return await mod.details(q, limit, page)
         except eh.EHError as e:
             if source != "all":
                 raise to_http(e)

@@ -28,13 +28,14 @@ class PreviewItem(BaseModel):
 
 @router.get("", response_model=list[PreviewItem], operation_id="preview_search")
 async def preview(q: str, source: str = "all",
-                  limit: int = Query(5, ge=1, le=50, description="每個來源最多幾筆")):
+                  limit: int = Query(5, ge=1, le=100, description="每個來源最多幾筆"),
+                  page: int = Query(1, ge=1, le=40, description="站方搜尋結果的第幾頁（每頁 25 筆）")):
     """搜尋候選。q 可用關鍵字、站方標籤語法（如 language:chinese）或 gallery 網址。
 
     source=all 時略過失敗的來源；指名單一來源時會回報錯誤（cookie 失效為 401）。
     """
     mods = resolve_sources(source)
-    results = await asyncio.gather(*(m.search(q, limit) for m in mods), return_exceptions=True)
+    results = await asyncio.gather(*(m.search(q, limit, page) for m in mods), return_exceptions=True)
     hits: list[PreviewItem] = []
     for items in results:
         if isinstance(items, eh.EHError):

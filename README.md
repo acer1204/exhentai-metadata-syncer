@@ -25,6 +25,8 @@ E-Hentai / ExHentai gallery metadata 服務：同時查詢兩站，以**統一 c
 - **登入失效有明確訊息**：ExHentai 未登入時只會回傳空白頁，本服務會轉成清楚的錯誤原因
 - **先測試再儲存**：設定頁可以先驗證 cookie，成功後才寫入
 - **多語標題搜尋**：中（繁簡互通）、日、韓、英文皆可，也可以直接貼上整串標題
+- **限制搜尋語言**：在設定頁勾選要顯示的語言，每次搜尋自動套用
+- **下載 ComicInfo.xml + 封面**：每張卡片一鍵下載 ZIP，Komga、Kavita 等漫畫軟體可讀取
 - **支援站方標籤語法**：`language:chinese`、`artist:"name$"`，也可以直接貼 gallery 網址
 - **REST API + MCP server**：同一份資料同時供程式與 agent 使用
 
@@ -42,12 +44,15 @@ backend/
       metadata.py        #   GET /api/metadata
       sources.py         #   GET /api/sources、連線測試
       settings.py        #   GET/PUT /api/settings
+      export.py          #   GET /api/comicinfo.xml、/api/export.zip
+    comicinfo.py         # ComicInfo.xml 產生
     sources/
-      base.py            # canonical schema 與欄位轉換
-      __init__.py        # SOURCES registry
+      base.py            # 來源介面 BaseSource、canonical schema 與欄位轉換
+      __init__.py        # SOURCES registry ← 新來源在這裡註冊
     clients/
       eh.py              # E-Hentai / ExHentai client（搜尋、gdata API、限速、快取）
       query.py           # 搜尋字串處理（繁簡展開、退階搜尋）
+      language.py        # 搜尋語言限制與語言判斷
 frontend/                # React + Vite（查詢 / 設定）
 .env.example             # 設定範本
 ```
@@ -85,6 +90,7 @@ npm run dev
 |---|---|---|
 | `ENABLED_SOURCES` | `ehentai,exhentai` | 啟用的來源 |
 | `IPB_MEMBER_ID`、`IPB_PASS_HASH`、`IGNEOUS` | 空 | ExHentai 登入 cookie，也可以改在設定頁填寫 |
+| `SEARCH_LANGUAGES` | 空（不限） | 只搜尋這些語言，逗號分隔，例如 `japanese,chinese` |
 | `EXTRA_EXCLUDED_TAGS` | 空 | 自訂的排除標籤，逗號分隔 |
 | `FUZZ_THRESHOLD` | `75` | 模糊比對參考門檻，不強制過濾 |
 | `REQUEST_INTERVAL` | `1.0` | 對外請求的最小間隔秒數 |
@@ -116,10 +122,12 @@ ExHentai 未登入時不會顯示任何內容（轉址到論壇或回傳空白�
 | GET | `/api/sources` | 來源清單與狀態 |
 | GET | `/api/sources/{name}/check` | 實際連線測試（確認已儲存的 cookie 是否仍有效） |
 | POST | `/api/sources/exhentai/check` | 用尚未儲存的 cookie 測試登入，不寫入設定 |
-| GET | `/api/preview?q=&source=all` | 候選清單（每來源預設 5 筆，`limit` 最多 50） |
-| GET | `/api/metadata?q=&source=all` | 完整資料（每來源預設 3 筆，`limit` 最多 50） |
+| GET | `/api/preview?q=&source=all` | 候選清單（每來源預設 5 筆，`limit` 最多 100） |
+| GET | `/api/metadata?q=&source=all` | 完整資料（每來源預設 3 筆，`limit` 最多 100） |
 | GET | `/api/metadata/{source}/{id}` | 單筆直取，id 格式 `{gid}-{token}` |
-| GET/PUT | `/api/settings` | 來源開關、cookie、排除標籤、Fuzz 閾值 |
+| GET/PUT | `/api/settings` | 來源開關、cookie、搜尋語言、排除標籤、Fuzz 閾值 |
+| GET | `/api/comicinfo.xml?source=&id=` | 產生 ComicInfo.xml |
+| GET | `/api/export.zip?source=&id=` | 下載 ZIP（ComicInfo.xml + 封面） |
 
 `PUT /api/settings` 的 cookie 格式為 `{"exhentai_cookie": "ipb_member_id=…; ipb_pass_hash=…; igneous=…"}`，送空字串代表清除。
 
@@ -154,7 +162,7 @@ preview 的 `year` 是**上傳年份**，不是作品出版年份。
 | `401` | ExHentai cookie 未設定、無效或帳號無權限 |
 | `403` | gallery 屬於排除範圍 |
 | `404` | 查無此 id |
-| `422` | 參數超出範圍（`limit` 1-50、`fuzz_threshold` 0-100） |
+| `422` | 參數超出範圍（`limit` 1-100、`page` 1-40、`fuzz_threshold` 0-100） |
 | `502` | 上游錯誤（IP 被暫時封鎖、版面變更、連線失敗） |
 
 `source=all` 時單一來源失敗不影響其他來源；`/api/metadata` 會把失敗原因放在該來源空 entry 的 `infobox.error`。
@@ -169,19 +177,116 @@ preview 的 `year` 是**上傳年份**，不是作品出版年份。
 list_sources / preview_search / metadata_search / metadata_by_id / get_settings / update_settings
 ```
 
-本服務額外提供 `check_source`（確認登入是否有效）。
+本服務額外提供 `check_source`（確認登入是否有效）與 `generate_comicinfo`（產生 ComicInfo.xml）。
 
 ## 運作方式與限制
 
 - 站方搜尋是逐字比對，因此會自動補查繁體 / 簡體；整串標題查不到時，依序改用「去掉括號附註」「再去掉標點」重試
-- 只看搜尋結果第一頁（25 筆）再依標題相似度排序；關鍵字太廣時請加標籤條件
+- 站方每頁 25 筆，結果在同一頁內依標題相似度排序；用 `page` 取得後續頁面，還有下一頁時 `infobox.has_more` 為 `true`
 - 對外請求間隔至少 1 秒，結果快取 30 分鐘；請求過於頻繁會被站方封鎖 IP
+
+### 搜尋語言
+
+E-Hentai 帳號裡的「Excluded Languages」不會套用到本服務，請改在設定頁的「搜尋語言」或 `SEARCH_LANGUAGES` 設定。兩個來源都會生效，即使搜尋字串指定了其他語言（例如 `language:korean`）也不會列出。
+
+- 可用值：`japanese`、`chinese`、`english`、`korean`、`dutch`、`french`、`german`、`hungarian`、`italian`、`polish`、`portuguese`、`russian`、`spanish`、`thai`、`vietnamese`、`other`
+- 站方只有一個中文標籤，無法區分繁體與簡體
+- 沒有標示語言的作品視為日文
+- 以 id 或網址直接查詢時不受此限制
+
+### ComicInfo.xml 與 ZIP
+
+ZIP 內是一個以標題為名的資料夾，包含 `ComicInfo.xml` 與封面縮圖，**不包含作品內頁**：
+
+```
+標題/
+├── ComicInfo.xml
+└── cover.webp
+```
+
+Komga 讀取的是 CBZ 壓縮檔內的 `ComicInfo.xml`，請把它放進對應的 CBZ 根目錄。檔案中的日期是上傳日期；標題已去掉社團、展會等附註，完整原始標題保留在 `Notes`。
 
 ### 排除標籤
 
 帶有排除標籤的 gallery 不會出現在任何結果中，直接用 id 查詢則回 `403`。`/api/metadata` 會在 `infobox.excluded_in_search` 註明該次搜尋隱藏了幾筆。
 
-- **自訂**：在設定頁或 `EXTRA_EXCLUDED_TAGS` 加入不想看到的標籤。`guro` 會比對所有類別，`female:netorare` 只比對該類別；沒有設定時不排除任何標籤
+- **內建（固定）**：涉及未成年角色的標籤，無法以設定關閉，清單見設定頁或 `GET /api/settings` 的 `locked_excluded_tags`
+- **自訂**：在設定頁或 `EXTRA_EXCLUDED_TAGS` 加入其他不想看到的標籤。`guro` 會比對所有類別，`female:netorare` 只比對該類別
+
+自訂標籤有三種設定方式：
+
+| 方式 | 做法 |
+|---|---|
+| 設定頁 | 「排除標籤 → 自訂」，輸入後按「儲存設定」 |
+| `.env` | `EXTRA_EXCLUDED_TAGS=guro,female:netorare` |
+| API | `PUT /api/settings`，內容 `{"extra_excluded_tags": ["guro"]}` |
+
+## 新增其他來源
+
+1. 在 `backend/app/sources/` 新增一個檔案，繼承 `BaseSource` 並實作 `details`、`full`、`check`：
+
+```python
+# backend/app/sources/example.py
+import httpx
+
+from ..clients import eh
+from .base import BaseSource, score
+
+
+class ExampleSource(BaseSource):
+    NAME = "example"
+
+    async def _get(self, path: str, **params) -> dict:
+        try:
+            async with httpx.AsyncClient(base_url="https://api.example.com", timeout=20) as c:
+                r = await c.get(path, params=params)
+                r.raise_for_status()
+                return r.json()
+        except httpx.HTTPError as e:
+            raise eh.EHError(f"example 連線失敗：{type(e).__name__}") from e
+
+    def _detail(self, item: dict, match: float) -> dict:
+        d = self.empty()
+        d.update({
+            "id": str(item["id"]),
+            "url": item["url"],
+            "match_score": match,
+            "title_native": item["title"],
+            "cover": item["cover"],
+            "tags": item["tags"],          # "命名空間:名稱"，例如 language:chinese
+        })
+        return d
+
+    async def details(self, q: str, limit: int, page: int = 1) -> list[dict]:
+        data = await self._get("/search", q=q, page=page)
+        out = [self._detail(i, score(q, {"title": i["title"]})) for i in data["items"]]
+        out = [d for d in out if not eh.is_excluded(d)]
+        out.sort(key=lambda d: d["match_score"], reverse=True)
+        return out[:limit] or [self.empty()]
+
+    async def full(self, item_id: str) -> dict:
+        d = self._detail(await self._get(f"/items/{item_id}"), 100)
+        if eh.is_excluded(d):
+            raise eh.ExcludedError("此作品帶有排除標籤，不予提供")
+        return d
+
+    async def check(self) -> int:
+        return len((await self._get("/search", q=""))["items"])
+```
+
+2. 在 `backend/app/sources/__init__.py` 匯入並註冊：
+
+```python
+SOURCES: Dict[str, BaseSource] = {
+    "ehentai": GallerySource("ehentai", requires_key=False),
+    "exhentai": GallerySource("exhentai", requires_key=True),
+    "example": ExampleSource(),
+}
+```
+
+3. 把名稱加進 `ENABLED_SOURCES`，或在設定頁勾選
+
+所有 API、MCP tools 與設定頁會自動涵蓋新來源。需要金鑰的來源請設定 `REQUIRES_KEY = True` 並覆寫 `ready()`。
 
 ## 版本
 

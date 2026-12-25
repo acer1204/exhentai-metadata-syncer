@@ -43,6 +43,47 @@ def empty_detail(source: str) -> dict:
     }
 
 
+class BaseSource:
+    """所有來源的共同介面。新來源至少要實作 details、full、check。
+
+    details / full 回傳 canonical detail（以 self.empty() 為底填入），`tags` 使用
+    "命名空間:名稱" 格式，並須略過 eh.is_excluded(detail) 為真的作品。
+    無法取得資料時 raise eh.EHError（憑證問題用 eh.AuthError）。
+    """
+    NAME = ""
+    REQUIRES_KEY = False
+
+    def ready(self) -> bool:
+        return True
+
+    async def details(self, q: str, limit: int, page: int = 1) -> list[dict]:
+        """搜尋；查無結果時回 [self.empty()]。"""
+        raise NotImplementedError
+
+    async def full(self, item_id: str) -> dict:
+        """以 id 直取；查無時回 self.empty()。"""
+        raise NotImplementedError
+
+    async def check(self) -> int:
+        """實際連線一次，回傳可見的作品數。"""
+        raise NotImplementedError
+
+    async def search(self, q: str, limit: int, page: int = 1) -> list[dict]:
+        """preview 項目；預設由 details 轉換。"""
+        return [{
+            "source": self.NAME, "id": d["id"], "url": d["url"], "cover": d["cover"] or None,
+            "title_cn": d["title_cn"] or None, "title_native": d["title_native"] or None,
+            "score": d["match_score"], "overview": d["summary"][:200], "aliases": d["alt_titles"],
+        } for d in await self.details(q, limit, page) if d["id"]]
+
+    def empty(self, error: str = "") -> dict:
+        """error 放進 infobox，讓 client 能分辨「查無結果」與「來源失敗」。"""
+        d = empty_detail(self.NAME)
+        if error:
+            d["infobox"] = {"error": error}
+        return d
+
+
 def _titles(g: dict) -> tuple[str, str]:
     """(日文／原文標題, 羅馬字／英文標題)；API 回傳的標題含 HTML entity。"""
     return html.unescape(g.get("title_jpn") or ""), html.unescape(g.get("title") or "")

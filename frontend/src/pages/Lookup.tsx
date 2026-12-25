@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Api, MetadataResult, SourceDetail, errorText } from "../lib/api";
+import { Api, LANGUAGE_LABELS, SourceDetail, errorText } from "../lib/api";
 
 const ACCENT: Record<string, string> = {
   ehentai: "#c9a227",
@@ -8,23 +8,34 @@ const ACCENT: Record<string, string> = {
 
 export default function Lookup() {
   const [q, setQ] = useState("");
-  const [result, setResult] = useState<MetadataResult | null>(null);
+  const [term, setTerm] = useState("");
+  const [pages, setPages] = useState<SourceDetail[][]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [languages, setLanguages] = useState<string[]>([]);
 
-  async function search(term = q.trim()) {
-    if (!term || loading) return;
+  async function load(text: string, previous: SourceDetail[][]) {
+    if (!text || loading) return;
     setLoading(true);
     setError("");
-    setResult(null);
+    setTerm(text);
+    setPages(previous);
     try {
-      setResult(await Api.metadata(term));
+      const r = await Api.metadata(text, previous.length + 1);
+      setPages([...previous, r.sources]);
     } catch (e: any) {
       setError(errorText(e));
     } finally {
       setLoading(false);
     }
   }
+
+  const search = (text = q.trim()) => load(text, []);
+  const hasMore = pages.at(-1)?.some(d => d.infobox.has_more) ?? false;
+
+  useEffect(() => {
+    Api.getSettings().then(s => setLanguages(s.search_languages)).catch(() => {});
+  }, []);
 
   // 支援 ?q= 深連結：開頁自動帶入並查詢
   useEffect(() => {
@@ -65,6 +76,11 @@ export default function Lookup() {
       </div>
       <div style={{ color: "#6e7681", fontSize: 12, marginBottom: 24 }}>
         可加站方標籤語法縮小範圍,例如 <code>language:chinese</code>、<code>artist:"name$"</code>
+        {languages.length > 0 && (
+          <div style={{ marginTop: 4 }}>
+            只搜尋:{languages.map(l => LANGUAGE_LABELS[l] ?? l).join("、")}(<a href="#settings">變更</a>)
+          </div>
+        )}
       </div>
 
       {error && (
@@ -73,9 +89,17 @@ export default function Lookup() {
         </div>
       )}
 
-      {result && <Results sources={result.sources} />}
+      {pages.length > 0 && <Results pages={pages} />}
 
-      {!result && !loading && !error && (
+      {hasMore && (
+        <div style={{ textAlign: "center", marginTop: 24 }}>
+          <button onClick={() => load(term, pages)} disabled={loading} style={{ background: "#30363d", padding: "10px 28px" }}>
+            {loading ? "載入中…" : "載入更多"}
+          </button>
+        </div>
+      )}
+
+      {pages.length === 0 && !loading && !error && (
         <div style={{ color: "#6e7681", textAlign: "center", marginTop: 80 }}>
           輸入關鍵字後按 Enter
         </div>
@@ -85,9 +109,13 @@ export default function Lookup() {
 }
 
 /** 兩站常有同一部作品,相同 id 合併成一張卡片。 */
-function Results({ sources }: { sources: SourceDetail[] }) {
+function Results({ pages }: { pages: SourceDetail[][] }) {
+  const sources = pages.flat();
   const byId = new Map<string, SourceDetail[]>();
-  for (const d of sources) if (d.id) byId.set(d.id, [...(byId.get(d.id) ?? []), d]);
+  for (const d of sources) {
+    const same = byId.get(d.id) ?? [];
+    if (d.id && !same.some(x => x.source === d.source)) byId.set(d.id, [...same, d]);
+  }
 
   const names = [...new Set(sources.map(d => d.source))].sort();
   return (
@@ -95,14 +123,16 @@ function Results({ sources }: { sources: SourceDetail[] }) {
       <div style={{ display: "flex", flexDirection: "column", gap: 4, marginBottom: 16, fontSize: 13 }}>
         {names.map(name => {
           const mine = sources.filter(d => d.source === name);
-          const { error, excluded_in_search: hidden } = mine[0].infobox;
-          const count = mine.filter(d => d.id).length;
+          const firsts = pages.map(p => p.find(d => d.source === name)?.infobox ?? {});
+          const error = firsts.find(i => i.error)?.error;
+          const hidden = firsts.reduce((n, i) => n + (i.excluded_in_search ?? 0), 0);
+          const count = new Set(mine.filter(d => d.id).map(d => d.id)).size;
           return (
             <div key={name} style={{ color: error ? "#d29922" : "#8b949e" }}>
               <b style={{ color: ACCENT[name] }}>{name.toUpperCase()}</b>{" "}
               {error ?? (count ? `${count} 筆` : "沒有可顯示的結果")}
-              {hidden && `,另有 ${hidden} 筆帶有排除標籤,不列出`}
-              {hidden && <>(<a href="#settings">查看排除清單</a>)</>}
+              {hidden > 0 && `,另有 ${hidden} 筆帶有排除標籤,不列出`}
+              {hidden > 0 && <>(<a href="#settings">查看排除清單</a>)</>}
             </div>
           );
         })}
@@ -125,6 +155,28 @@ function GalleryCard({ ds }: { ds: SourceDetail[] }) {
   const primary = d.title_cn || d.title_native;
   const others = [d.title_native, ...d.alt_titles].filter(t => t && t !== primary);
   const list = (v?: string[]) => (v ?? []).join("、");
+  const [exporting, setExporting] = useState(false);
+  const [exportMsg, setExportMsg] = useState("");
+
+  async function doExport() {
+    setExporting(true);
+    setExportMsg("");
+    try {
+      const url = URL.createObjectURL(await Api.exportZip(d.source, d.id));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${primary.replace(/[\\/:*?"<>|]/g, " ").trim().slice(0, 80) || d.id}.zip`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setExportMsg("✅ 已下載");
+    } catch (e: any) {
+      const blob = e?.response?.data;
+      const detail = blob instanceof Blob ? JSON.parse(await blob.text().catch(() => "{}")).detail : null;
+      setExportMsg("❌ " + (detail ?? errorText(e)));
+    } finally {
+      setExporting(false);
+    }
+  }
 
   return (
     <div style={{
@@ -161,6 +213,12 @@ function GalleryCard({ ds }: { ds: SourceDetail[] }) {
           {others.map(t => (
             <div key={t} style={{ fontSize: 13, color: "#8b949e", marginTop: 4, wordBreak: "break-word" }}>{t}</div>
           ))}
+          <div style={{ marginTop: 10, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <button onClick={doExport} disabled={exporting} style={{ fontSize: 13, padding: "6px 12px" }}>
+              {exporting ? "打包中…" : "📦 下載 ComicInfo + 封面 (ZIP)"}
+            </button>
+            {exportMsg && <span style={{ fontSize: 12, color: "#8b949e" }}>{exportMsg}</span>}
+          </div>
         </div>
       </div>
 
