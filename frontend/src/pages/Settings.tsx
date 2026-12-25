@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Api, SettingsOut, SettingsPatch, SourceStatus, errorText } from "../lib/api";
+import { Api, LANGUAGE_LABELS, SettingsOut, SettingsPatch, SourceStatus, errorText } from "../lib/api";
 
 const tagStyle = { background: "#21262d", padding: "3px 10px", borderRadius: 12, fontSize: 12 };
 const EMPTY_COOKIE = { ipb_member_id: "", ipb_pass_hash: "", igneous: "" };
@@ -10,6 +10,7 @@ export default function Settings() {
   const [enabled, setEnabled] = useState<string[]>([]);
   const [cookie, setCookie] = useState(EMPTY_COOKIE);
   const [fuzz, setFuzz] = useState(75);
+  const [langs, setLangs] = useState<string[]>([]);
   const [tags, setTags] = useState<string[]>([]);
   const [newTag, setNewTag] = useState("");
   const [version, setVersion] = useState("");
@@ -23,6 +24,7 @@ export default function Settings() {
     setEff(s);
     setEnabled(s.enabled_sources);
     setFuzz(s.fuzz_threshold);
+    setLangs(s.search_languages.length ? s.search_languages : s.available_languages);
     setTags(s.extra_excluded_tags);
     setNewTag("");
     setCookie(EMPTY_COOKIE);
@@ -61,9 +63,11 @@ export default function Settings() {
     .join("; ");
 
   function save() {
+    if (langs.length === 0) { setMsg("❌ 搜尋語言至少要選一種"); return; }
     const patch: SettingsPatch = {
       enabled_sources: enabled,
       fuzz_threshold: fuzz,
+      search_languages: langs,
       extra_excluded_tags: withNewTag(),
     };
     if (cookieText) patch.exhentai_cookie = cookieText;
@@ -180,8 +184,36 @@ export default function Settings() {
         </ol>
       </Section>
 
+      <Section title="搜尋語言">
+        <Field label="只顯示勾選的語言" hint="全部勾選等於不限。站方不分繁體與簡體;沒有標示語言的作品視為日文。E-Hentai 帳號裡的語言設定不會套用到這裡">
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(110px, 1fr))", gap: 8 }}>
+            {eff?.available_languages.map(l => (
+              <label key={l} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 14, cursor: "pointer" }}>
+                <input
+                  type="checkbox"
+                  checked={langs.includes(l)}
+                  onChange={e => setLangs(e.target.checked ? [...langs, l] : langs.filter(x => x !== l))}
+                />
+                {LANGUAGE_LABELS[l] ?? l}
+              </label>
+            ))}
+          </div>
+          <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+            <button onClick={() => setLangs(eff?.available_languages ?? [])} style={{ background: "#30363d", fontSize: 13 }}>全選</button>
+            <button onClick={() => setLangs([])} style={{ background: "#30363d", fontSize: 13 }}>全不選</button>
+          </div>
+        </Field>
+      </Section>
+
       <Section title="排除標籤">
-        <Field label="自訂" hint="加入不想看到的標籤,例如 guro 或 female:netorare(帶前綴時只比對該類別)。加入後請按「儲存設定」">
+        <Field label="內建(固定,無法移除)" hint="涉及未成年角色的作品一律不列出">
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+            {eff?.locked_excluded_tags.map(t => (
+              <span key={t} style={{ ...tagStyle, color: "#8b949e" }}>🔒 {t}</span>
+            ))}
+          </div>
+        </Field>
+        <Field label="自訂" hint="加入其他不想看到的標籤,例如 guro 或 female:netorare(帶前綴時只比對該類別)。加入後請按「儲存設定」">
           {tags.length > 0 && (
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
               {tags.map(t => (

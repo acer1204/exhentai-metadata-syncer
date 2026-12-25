@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from .. import runtime_settings
-from ..clients import eh
+from ..clients import eh, language
 from ..sources import source_names
 from .common import COOKIE_KEYS, parse_cookie
 
@@ -20,6 +20,9 @@ class SettingsOut(BaseModel):
     enabled_sources: List[str]
     exhentai_cookie_set: bool    # cookie never returned; just a presence flag
     fuzz_threshold: int
+    search_languages: List[str]       # 只搜尋這些語言；空清單代表不限
+    available_languages: List[str]
+    locked_excluded_tags: List[str]   # 內建排除標籤，唯讀
     extra_excluded_tags: List[str]    # 使用者自訂的排除標籤
 
 
@@ -27,6 +30,7 @@ class SettingsIn(BaseModel):
     enabled_sources: Optional[List[str]] = None
     exhentai_cookie: Optional[str] = None   # None = leave unchanged; "" = clear
     fuzz_threshold: Optional[int] = Field(default=None, ge=0, le=100)
+    search_languages: Optional[List[str]] = None   # [] = 不限
     extra_excluded_tags: Optional[List[str]] = Field(default=None, max_length=200)
 
 
@@ -43,9 +47,15 @@ def update_settings(body: SettingsIn):
         if bad:
             raise HTTPException(400, f"未知來源: {bad}（可用: {source_names()}）")
         updates["enabled_sources"] = ",".join(updates["enabled_sources"])
+    if "search_languages" in updates:
+        try:
+            updates["search_languages"] = language.normalize(updates["search_languages"])
+        except ValueError as e:
+            raise HTTPException(400, str(e))
     if "extra_excluded_tags" in updates:
         tags = (" ".join(t.lower().replace(",", " ").split()) for t in updates["extra_excluded_tags"])
-        updates["extra_excluded_tags"] = ",".join(dict.fromkeys(t for t in tags if t))
+        updates["extra_excluded_tags"] = ",".join(
+            dict.fromkeys(t for t in tags if t and t not in eh.EXCLUDED_TAGS))
     if "exhentai_cookie" in updates:
         raw = updates.pop("exhentai_cookie").strip()
         updates.update(parse_cookie(raw) if raw else {k: "" for k in COOKIE_KEYS})

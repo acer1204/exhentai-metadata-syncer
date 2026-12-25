@@ -18,8 +18,14 @@ API_URL = "https://api.e-hentai.org/api.php"
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
 
+PAGE_SIZE = 25
 GDATA_MAX = 25  # 官方 API 單次上限
 CACHE_TTL = 1800
+
+# 涉及未成年角色的 gallery 一律不回傳；固定規則，不提供設定關閉
+EXCLUDED_TAGS = {"lolicon", "low lolicon", "oppai loli",
+                 "shotacon", "low shotacon", "toddlercon",
+                 "kodomo doushi", "kodomo only"}
 
 _GALLERY_RE = re.compile(r"https://e[x-]hentai\.org/g/(\d+)/([0-9a-f]{10})")
 _NO_HITS_RE = re.compile(r"No hits found|No unfiltered results", re.I)
@@ -36,7 +42,7 @@ class AuthError(EHError):
 
 
 class ExcludedError(EHError):
-    """gallery 帶有使用者自訂的排除標籤。"""
+    """gallery 帶有內建或使用者自訂的排除標籤。"""
 
 
 _cache: Dict[str, Dict[str, Any]] = {}
@@ -89,10 +95,12 @@ async def _request(method: str, url: str, **kw) -> httpx.Response:
             _last_request = time.monotonic()
 
 
-async def _get_listing(site: str, q: str, trial: Dict[str, str] | None = None) -> str:
+async def _get_listing(site: str, q: str, trial: Dict[str, str] | None = None,
+                       after: int | None = None) -> str:
     """取搜尋頁 HTML，並把 ExHentai 的「空白」轉成明確的 AuthError。
 
     trial 為尚未儲存的 cookie：只用於這次連線，不寫入設定。
+    after 為上一頁最後一筆的 gid，用來取得下一頁。
     """
     headers = {"User-Agent": UA}
     cookies = trial or _saved_cookies()
@@ -101,7 +109,11 @@ async def _get_listing(site: str, q: str, trial: Dict[str, str] | None = None) -
             raise AuthError("尚未設定 ExHentai cookie（請到設定頁貼上）")
         headers["Cookie"] = _cookie_header(cookies)
 
-    params = {"f_search": q} if q else None
+    params = {}
+    if q:
+        params["f_search"] = q
+    if after:
+        params["next"] = str(after)
     r = await _request("GET", f"{SITES[site]}/", params=params, headers=headers)
 
     if site == "exhentai":
@@ -124,29 +136,48 @@ async def _get_listing(site: str, q: str, trial: Dict[str, str] | None = None) -
     return r.text
 
 
-async def search_keys(site: str, q: str) -> List[Key]:
-    """搜尋 → 第一頁的 (gid, token)，維持站方排序。"""
-    cache_key = f"search/{site}/{q.strip().lower()}"
+async def search_keys(site: str, q: str, page: int = 1) -> List[Key]:
+    """搜尋 → 該頁的 (gid, token)，維持站方排序。站方只能從前一頁接續，因此逐頁取得。"""
+    cache_key = f"search/{site}/{page}/{q.strip().lower()}"
     cached = _cache_get(cache_key)
     if cached is not None:
         return cached
-    html = await _get_listing(site, q)
+    after = None
+    if page > 1:
+        previous = await search_keys(site, q, page - 1)
+        if len(previous) < PAGE_SIZE:
+            return []
+        after = previous[-1][0]
+    html = await _get_listing(site, q, after=after)
     keys = list(dict.fromkeys((int(g), t) for g, t in _GALLERY_RE.findall(html)))
-    if not keys and not _NO_HITS_RE.search(html):
+    if not keys and page == 1 and not _NO_HITS_RE.search(html):
         raise EHError(f"{site} 搜尋頁無法解析（版面可能已變更）")
     _cache_set(cache_key, keys)
     return keys
 
 
-async def find_keys(site: str, q: str) -> List[Key]:
-    """search_keys 加上繁簡展開與退階搜尋（見 query.rounds）。"""
+async def find_keys(site: str, q: str, terms: str = "", page: int = 1) -> Tuple[List[Key], bool]:
+    """search_keys 加上繁簡展開與退階搜尋（見 query.rounds）。
+
+    terms 為每次都附加的條件。回傳 (該頁結果, 是否可能還有下一頁)。
+    """
     for variants in query.rounds(q):
-        keys: List[Key] = []
-        for v in variants:
-            keys += await search_keys(site, v)
-        if keys:
-            return list(dict.fromkeys(keys))
-    return []
+        texts = [f"{v} {terms}".strip() for v in variants]
+        if any([await search_keys(site, t) for t in texts]):
+            pages = [await search_keys(site, t, page) for t in texts]
+            return list(dict.fromkeys(k for p in pages for k in p)), any(len(p) >= PAGE_SIZE for p in pages)
+    return [], False
+
+
+async def download_cover(url: str) -> Tuple[bytes, str] | None:
+    """下載封面 → (內容, 副檔名)；沒有封面時回 None。"""
+    if not re.match(r"https://(?:[\w-]+\.)?ehgt\.org/", url or ""):
+        return None
+    r = await _request("GET", url, headers={"User-Agent": UA})
+    if r.status_code != 200:
+        raise EHError(f"封面下載失敗：HTTP {r.status_code}")
+    kind = r.headers.get("content-type", "").split(";")[0].removeprefix("image/")
+    return r.content, {"jpeg": "jpg"}.get(kind, kind or "jpg")
 
 
 async def check_site(site: str, trial: Dict[str, str] | None = None) -> int:
@@ -164,7 +195,7 @@ def is_excluded(g: dict) -> bool:
     extra = set(extra_excluded_tags())
     for tag in g.get("tags") or []:
         name = tag.split(":", 1)[-1]
-        if name in extra or tag in extra:
+        if name in EXCLUDED_TAGS or name in extra or tag in extra:
             return True
     return False
 

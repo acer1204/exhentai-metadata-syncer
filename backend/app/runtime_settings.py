@@ -11,7 +11,7 @@ from pathlib import Path
 from .config import settings
 
 # Anything outside this set is rejected by update().
-WRITABLE_KEYS = {"enabled_sources", "fuzz_threshold", "extra_excluded_tags",
+WRITABLE_KEYS = {"enabled_sources", "fuzz_threshold", "extra_excluded_tags", "search_languages",
                  "ipb_member_id", "ipb_pass_hash", "igneous"}
 
 
@@ -52,11 +52,14 @@ def update(updates: dict) -> None:
 
 def current() -> dict:
     """Effective values for the UI. Cookie never returned — only a presence flag."""
-    from .clients import eh
+    from .clients import eh, language
     from .sources import enabled_names
     return {
         "enabled_sources": enabled_names(),
         "exhentai_cookie_set": bool(settings.ipb_member_id and settings.ipb_pass_hash),
         "fuzz_threshold": settings.fuzz_threshold,
+        "search_languages": language.selected(),
+        "available_languages": list(language.AVAILABLE),
+        "locked_excluded_tags": sorted(eh.EXCLUDED_TAGS),
         "extra_excluded_tags": eh.extra_excluded_tags(),
     }

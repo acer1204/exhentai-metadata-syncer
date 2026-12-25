@@ -10,7 +10,7 @@ from .config import settings
 from . import __version__, runtime_settings
 from .api import (
     preview, metadata as metadata_api, sources as sources_api,
-    settings as settings_api,
+    settings as settings_api, export,
 )
 
 
@@ -49,6 +49,7 @@ app.include_router(sources_api.router)
 app.include_router(preview.router)
 app.include_router(metadata_api.router)
 app.include_router(settings_api.router)
+app.include_router(export.router)
 
 
 @app.get("/api/health")
@@ -66,8 +67,8 @@ def version():
 MCP_TOOLS = [
     "list_sources", "preview_search", "metadata_search", "metadata_by_id",
     "get_settings", "update_settings",
-    # 本服務專屬：確認登入 cookie 是否有效
-    "check_source",
+    # 本服務專屬：確認登入 cookie 是否有效、產生 ComicInfo.xml（ZIP 為二進位，不暴露為 tool）
+    "check_source", "generate_comicinfo",
 ]
 try:
     from fastapi_mcp import FastApiMCP
