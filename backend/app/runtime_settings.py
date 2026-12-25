@@ -12,7 +12,7 @@ from .config import settings
 
 # Anything outside this set is rejected by update().
 WRITABLE_KEYS = {"enabled_sources", "fuzz_threshold", "extra_excluded_tags", "search_languages",
-                 "ipb_member_id", "ipb_pass_hash", "igneous"}
+                 "built_in_exclusions", "ipb_member_id", "ipb_pass_hash", "igneous"}
 
 
 def _settings_file() -> Path:
@@ -60,5 +60,7 @@ def current() -> dict:
         "fuzz_threshold": settings.fuzz_threshold,
         "search_languages": language.selected(),
         "available_languages": list(language.AVAILABLE),
+        "built_in_exclusions": settings.built_in_exclusions,
+        "built_in_excluded_tags": sorted(eh.BUILT_IN_EXCLUDED_TAGS),
         "extra_excluded_tags": eh.extra_excluded_tags(),
     }

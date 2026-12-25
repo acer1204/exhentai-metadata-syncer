@@ -11,6 +11,7 @@ export default function Settings() {
   const [cookie, setCookie] = useState(EMPTY_COOKIE);
   const [fuzz, setFuzz] = useState(75);
   const [langs, setLangs] = useState<string[]>([]);
+  const [builtIn, setBuiltIn] = useState(true);
   const [tags, setTags] = useState<string[]>([]);
   const [newTag, setNewTag] = useState("");
   const [version, setVersion] = useState("");
@@ -25,6 +26,7 @@ export default function Settings() {
     setEnabled(s.enabled_sources);
     setFuzz(s.fuzz_threshold);
     setLangs(s.search_languages.length ? s.search_languages : s.available_languages);
+    setBuiltIn(s.built_in_exclusions);
     setTags(s.extra_excluded_tags);
     setNewTag("");
     setCookie(EMPTY_COOKIE);
@@ -68,6 +70,7 @@ export default function Settings() {
       enabled_sources: enabled,
       fuzz_threshold: fuzz,
       search_languages: langs,
+      built_in_exclusions: builtIn,
       extra_excluded_tags: withNewTag(),
     };
     if (cookieText) patch.exhentai_cookie = cookieText;
@@ -206,6 +209,19 @@ export default function Settings() {
       </Section>
 
       <Section title="排除標籤">
+        <Field label="內建規則（涉及未成年角色）" hint="關閉後這些標籤不再過濾作品；只保留下面的自訂清單">
+          <label style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer" }}>
+            <input type="checkbox" checked={builtIn} onChange={e => setBuiltIn(e.target.checked)} />
+            <span style={{ fontSize: 14 }}>{builtIn ? "套用內建排除規則" : "不套用（全部列出）"}</span>
+          </label>
+          {builtIn && (
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
+              {eff?.built_in_excluded_tags.map(t => (
+                <span key={t} style={{ ...tagStyle, color: "#8b949e" }}>🔒 {t}</span>
+              ))}
+            </div>
+          )}
+        </Field>
         <Field label="自訂" hint="加入不想看到的標籤,例如 guro 或 female:netorare(帶前綴時只比對該類別)。加入後請按「儲存設定」">
           {tags.length > 0 && (
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>

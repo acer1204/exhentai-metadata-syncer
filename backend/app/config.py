@@ -24,6 +24,10 @@ class Settings(BaseSettings):
     # 使用者自訂的排除標籤（逗號分隔）；空字串代表不排除任何標籤
     extra_excluded_tags: str = ""
 
+    # 是否套用內建的未成年角色排除規則（lolicon、shotacon…）。
+    # 關閉後只剩自訂標籤生效；下載者可自行決定要「有屏蔽」還是「無屏蔽」版
+    built_in_exclusions: bool = True
+
     # 對同一站台連續請求的最小間隔秒數；E-Hentai 對過快的請求會封鎖 IP
     request_interval: float = 1.0
 

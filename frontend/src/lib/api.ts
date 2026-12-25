@@ -48,6 +48,8 @@ export interface SettingsOut {
   fuzz_threshold: number;
   search_languages: string[];     // [] = 不限
   available_languages: string[];
+  built_in_exclusions: boolean;
+  built_in_excluded_tags: string[];
   extra_excluded_tags: string[];
 }
 
@@ -56,6 +58,7 @@ export interface SettingsPatch {
   exhentai_cookie?: string;   // omit field to leave unchanged; "" to clear
   fuzz_threshold?: number;
   search_languages?: string[];
+  built_in_exclusions?: boolean;
   extra_excluded_tags?: string[];
 }
 

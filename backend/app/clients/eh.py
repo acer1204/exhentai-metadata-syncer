@@ -22,6 +22,12 @@ PAGE_SIZE = 25
 GDATA_MAX = 25  # 官方 API 單次上限
 CACHE_TTL = 1800
 
+# 涉及未成年角色的標籤。是否套用由 BUILT_IN_EXCLUSIONS_ENABLED 決定，
+# 下載者可在 .env 或設定頁選擇「有屏蔽」或「無屏蔽」。
+BUILT_IN_EXCLUDED_TAGS = {"lolicon", "low lolicon", "oppai loli",
+                          "shotacon", "low shotacon", "toddlercon",
+                          "kodomo doushi", "kodomo only"}
+
 _GALLERY_RE = re.compile(r"https://e[x-]hentai\.org/g/(\d+)/([0-9a-f]{10})")
 _NO_HITS_RE = re.compile(r"No hits found|No unfiltered results", re.I)
 
@@ -185,12 +191,20 @@ def extra_excluded_tags() -> List[str]:
     return [t for t in settings.extra_excluded_tags.split(",") if t]
 
 
+def active_excluded_tags() -> set:
+    """目前生效的排除標籤：內建規則（可關閉）＋使用者自訂。"""
+    tags = set(extra_excluded_tags())
+    if settings.built_in_exclusions:
+        tags |= BUILT_IN_EXCLUDED_TAGS
+    return tags
+
+
 def is_excluded(g: dict) -> bool:
     """自訂標籤可帶命名空間（female:xxx 只比對該命名空間）或不帶（比對全部）。"""
-    extra = set(extra_excluded_tags())
+    active = active_excluded_tags()
     for tag in g.get("tags") or []:
         name = tag.split(":", 1)[-1]
-        if name in extra or tag in extra:
+        if name in active or tag in active:
             return True
     return False
 

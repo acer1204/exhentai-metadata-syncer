@@ -22,6 +22,8 @@ class SettingsOut(BaseModel):
     fuzz_threshold: int
     search_languages: List[str]       # 只搜尋這些語言；空清單代表不限
     available_languages: List[str]
+    built_in_exclusions: bool             # 是否套用內建的未成年排除規則
+    built_in_excluded_tags: List[str]     # 內建清單（開關關閉時不生效）
     extra_excluded_tags: List[str]    # 使用者自訂的排除標籤
 
 
@@ -30,6 +32,7 @@ class SettingsIn(BaseModel):
     exhentai_cookie: Optional[str] = None   # None = leave unchanged; "" = clear
     fuzz_threshold: Optional[int] = Field(default=None, ge=0, le=100)
     search_languages: Optional[List[str]] = None   # [] = 不限
+    built_in_exclusions: Optional[bool] = None
     extra_excluded_tags: Optional[List[str]] = Field(default=None, max_length=200)
 
 

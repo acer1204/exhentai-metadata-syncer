@@ -92,6 +92,7 @@ npm run dev
 | `IPB_MEMBER_ID`、`IPB_PASS_HASH`、`IGNEOUS` | 空 | ExHentai 登入 cookie，也可以改在設定頁填寫 |
 | `SEARCH_LANGUAGES` | 空（不限） | 只搜尋這些語言，逗號分隔，例如 `japanese,chinese` |
 | `EXTRA_EXCLUDED_TAGS` | 空 | 自訂的排除標籤，逗號分隔 |
+| `BUILT_IN_EXCLUSIONS` | `true` | 是否套用內建的未成年角色排除規則；`false` = 無屏蔽版 |
 | `FUZZ_THRESHOLD` | `75` | 模糊比對參考門檻，不強制過濾 |
 | `REQUEST_INTERVAL` | `1.0` | 對外請求的最小間隔秒數 |
 | `CORS_ORIGINS` | `*` | 允許的來源網域 |
@@ -210,15 +211,16 @@ Komga 讀取的是 CBZ 壓縮檔內的 `ComicInfo.xml`，請把它放進對應�
 
 帶有排除標籤的 gallery 不會出現在任何結果中，直接用 id 查詢則回 `403`。`/api/metadata` 會在 `infobox.excluded_in_search` 註明該次搜尋隱藏了幾筆。
 
+- **內建（可關閉）**：涉及未成年角色的標籤（lolicon、shotacon…）。`BUILT_IN_EXCLUSIONS=true`（預設）時生效；設為 `false` 或在設定頁取消勾選，就變成**無屏蔽版**，全部作品都列出
 - **自訂**：在設定頁或 `EXTRA_EXCLUDED_TAGS` 加入不想看到的標籤。`guro` 會比對所有類別，`female:netorare` 只比對該類別；沒有設定時不排除任何標籤
 
-自訂標籤有三種設定方式：
+內建規則與自訂標籤都有三種設定方式：
 
 | 方式 | 做法 |
 |---|---|
-| 設定頁 | 「排除標籤 → 自訂」，輸入後按「儲存設定」 |
-| `.env` | `EXTRA_EXCLUDED_TAGS=guro,female:netorare` |
-| API | `PUT /api/settings`，內容 `{"extra_excluded_tags": ["guro"]}` |
+| 設定頁 | 「排除標籤 → 內建規則」勾選項；「自訂」輸入後按「儲存設定」 |
+| `.env` | `BUILT_IN_EXCLUSIONS=false`、`EXTRA_EXCLUDED_TAGS=guro,female:netorare` |
+| API | `PUT /api/settings`，內容 `{"built_in_exclusions": false, "extra_excluded_tags": ["guro"]}` |
 
 ## 新增其他來源
 
