@@ -206,14 +206,7 @@ export default function Settings() {
       </Section>
 
       <Section title="排除標籤">
-        <Field label="內建(固定,無法移除)" hint="涉及未成年角色的作品一律不列出">
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-            {eff?.locked_excluded_tags.map(t => (
-              <span key={t} style={{ ...tagStyle, color: "#8b949e" }}>🔒 {t}</span>
-            ))}
-          </div>
-        </Field>
-        <Field label="自訂" hint="加入其他不想看到的標籤,例如 guro 或 female:netorare(帶前綴時只比對該類別)。加入後請按「儲存設定」">
+        <Field label="自訂" hint="加入不想看到的標籤,例如 guro 或 female:netorare(帶前綴時只比對該類別)。加入後請按「儲存設定」">
           {tags.length > 0 && (
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
               {tags.map(t => (

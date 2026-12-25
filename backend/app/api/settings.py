@@ -22,7 +22,6 @@ class SettingsOut(BaseModel):
     fuzz_threshold: int
     search_languages: List[str]       # 只搜尋這些語言；空清單代表不限
     available_languages: List[str]
-    locked_excluded_tags: List[str]   # 內建排除標籤，唯讀
     extra_excluded_tags: List[str]    # 使用者自訂的排除標籤
 
 
@@ -54,8 +53,7 @@ def update_settings(body: SettingsIn):
             raise HTTPException(400, str(e))
     if "extra_excluded_tags" in updates:
         tags = (" ".join(t.lower().replace(",", " ").split()) for t in updates["extra_excluded_tags"])
-        updates["extra_excluded_tags"] = ",".join(
-            dict.fromkeys(t for t in tags if t and t not in eh.EXCLUDED_TAGS))
+        updates["extra_excluded_tags"] = ",".join(dict.fromkeys(t for t in tags if t))
     if "exhentai_cookie" in updates:
         raw = updates.pop("exhentai_cookie").strip()
         updates.update(parse_cookie(raw) if raw else {k: "" for k in COOKIE_KEYS})

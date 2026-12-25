@@ -60,6 +60,5 @@ def current() -> dict:
         "fuzz_threshold": settings.fuzz_threshold,
         "search_languages": language.selected(),
         "available_languages": list(language.AVAILABLE),
-        "locked_excluded_tags": sorted(eh.EXCLUDED_TAGS),
         "extra_excluded_tags": eh.extra_excluded_tags(),
     }
